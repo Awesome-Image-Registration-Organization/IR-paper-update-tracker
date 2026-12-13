@@ -1,4 +1,4 @@
-name: Run DBLP Watch 
+name: Run PaperVault Watch
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ on:
 permissions: write-all
 
 concurrency:
-  group: dblp-watch
+  group: papervault-watch
   cancel-in-progress: true
 
 jobs:
@@ -44,23 +44,9 @@ jobs:
       # ============================================
       # TODO [√] 测试 Scaffold 脚手架指令
       # ============================================
-      - name: Run dblp watcher
+      - name: Run PaperVault watcher
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            cd src && python main.py run --env=${{ env.RUN_ENV }}
-          else
-            cd src && python main.py run --env=${{ env.RUN_ENV }} --primary_only
-          fi
-
-      - name: Fetch missing abstracts
-        run: |
-          python scripts/fetch_abstracts.py
-        continue-on-error: true
-
-      - name: Fetch related code
-        run: |
-          python scripts/fetch_related_code.py
-        continue-on-error: true
+          cd src && python main.py run --env=${{ env.RUN_ENV }}
 
       - name: Update IR-Papers.md
         run: |
