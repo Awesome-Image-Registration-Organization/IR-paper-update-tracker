@@ -27,6 +27,10 @@ ANUBIS_PASS_CHALLENGE_PATH = "/.within.website/x/cmd/anubis/api/pass-challenge"
 
 def init_log():
     """Initialize loguru log information"""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
     event_logger_format = (
         "<g>{time:YYYY-MM-DD HH:mm:ss}</g> | "
         "<lvl>{level}</lvl> - "
@@ -429,7 +433,9 @@ def get_dblp_items(dblp_data):
 
 
 def get_topic_short_name(topic):
-    """提取 topic 的简称，取 '/' 分隔后的最后一段"""
+    """提取 PaperVault venue，兼容旧 DBLP topic。"""
+    if topic.startswith("papervault:"):
+        return topic.rsplit(":", 1)[-1]
     string_topic = urllib.parse.unquote(topic)
     name_topic = string_topic.split(":")[-2]
     return name_topic.split("/")[-1]
@@ -480,6 +486,9 @@ IR_PAPERS_TOPIC_VENUE_MAP = {
     "tmi": "TMI",
     "ipmi": "IPMI",
     "titb": "JBHI",
+    "nips": "NeurIPS",
+    "mlj": "Machine Learning",
+    "mlsys": "MLSys",
 }
 
 
@@ -503,9 +512,9 @@ def _get_issue_summary(topic_items, ir_papers_url):
     lines = [
         "## Summary",
         "",
-        f"**{total_papers}** new papers across **{len(topic_items)}** search topics.",
+        f"**{total_papers}** new papers across **{len(topic_items)}** venues.",
         "",
-        "| Search topic | New papers |",
+        "| Venue | New papers |",
         "| --- | ---: |",
     ]
     for topic, items in topic_items:
@@ -541,7 +550,7 @@ def build_issue_message(topic_items, template, ir_papers_url, cache_url, max_cha
 
     compact_summary = (
         f"## Summary\n\n**{total_papers}** new papers across "
-        f"**{len(topic_items)}** search topics.\n"
+        f"**{len(topic_items)}** venues.\n"
     )
     compact_candidate = (compact_summary, "")
     rendered = _render_issue_body(template, *compact_candidate, ir_papers_url, cache_url)

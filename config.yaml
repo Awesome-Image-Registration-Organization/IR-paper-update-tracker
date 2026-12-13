@@ -1,6 +1,62 @@
-dblp:
-  url: https://dblp.org/search/publ/api?q={}&format=json&h=1000
-  keywords:
+papervault:
+  dataset: youngfish42/PaperVault
+  filename: cache/cache.jsonl.gz
+  local_path: ""
+  offline: false
+  venues:
+    - IJCAI
+    - AAAI
+    - AISTATS
+    - ALT
+    - AI
+    - NIPS
+    - ICML
+    - ICLR
+    - COLT
+    - UAI
+    - MLJ
+    - JMLR
+    - TPAMI
+    - KDD
+    - WSDM
+    - SP
+    - CCS
+    - USS
+    - NDSS
+    - CVPR
+    - ICCV
+    - ECCV
+    - MM
+    - IJCV
+    - ACL
+    - NAACL
+    - EMNLP
+    - COLING
+    - SIGIR
+    - SIGMOD
+    - ICDE
+    - VLDB
+    - SIGCOMM
+    - INFOCOM
+    - MOBICOM
+    - NSDI
+    - WWW
+    - OSDI
+    - SOSP
+    - ISCA
+    - MLSYS
+    - EUROSYS
+    - TPDS
+    - DAC
+    - TOCS
+    - TOS
+    - TCAD
+    - TC
+    - ICSE
+    - FOCS
+    - STOC
+    - MICCAI
+  title_keywords:
     - "registra"
     - "image match|feature match|keypoint match|graph match|stereo match"
     - "optical flow|scene flow"
@@ -10,70 +66,31 @@ dblp:
     - "atlas construction"
     - "motion correction"
     - "deformation field"
+  abstract_keywords:
+    - "image registration"
+    - "deformable registration"
+    - "point cloud registration"
+    - "3D registration"
+    - "mesh registration"
+    - "surface registration"
+    - "image stitch|video stitch|panorama stitch"
+    - "iterative closest point"
+    - "atlas construction"
+    - "motion correction"
   secondary_keywords:
     "stitch|panorama|mosaic":
-      - "image"
-      - "video"
-      - "graph"
-      - "point"
-      - "camera"
-      - "3D"
-  queries:
-    - "venue:IJCAI:"
-    - "venue:AAAI:"
-    - "venue:AISTATS:"
-    - "streamid:conf/alt:"
-    - "streamid:journals/ai:"
-    - "venue:NeurIPS:"
-    - "venue:ICML:"
-    - "venue:ICLR:"
-    - "venue:COLT:"
-    - "venue:UAI:"
-    - "streamid:journals/ml:"
-    - "streamid:journals/jmlr:"
-    - "streamid:journals/pami:"
-    - "venue:KDD:"
-    - "venue:WSDM:"
-    - "streamid:conf/sp:"
-    - "venue:CCS:"
-    - "streamid:conf/uss:"
-    - "venue:NDSS:"
-    - "venue:CVPR:"
-    - "venue:ICCV:"
-    - "venue:ECCV:"
-    - "streamid:conf/mm:"
-    - "streamid:journals/ijcv:"
-    - "venue:ACL:"
-    - "venue:NAACL-HLT:"
-    - "venue:EMNLP:"
-    - "venue:COLING:"
-    - "venue:SIGIR:"
-    - "streamid:conf/sigmod:"
-    - "venue:ICDE:"
-    - "streamid:journals/pvldb:"
-    - "venue:SIGCOMM:"
-    - "venue:INFOCOM:"
-    - "venue:MobiCom:"
-    - "venue:NSDI:"
-    - "venue:WWW:"
-    - "venue:OSDI:"
-    - "venue:SOSP:"
-    - "venue:ISCA:"
-    - "venue:MLSys:"
-    - "streamid:conf/eurosys:"
-    - "streamid:journals/tpds:"
-    - "venue:DAC:"
-    - "streamid:journals/tocs:"
-    - "streamid:journals/tos:"
-    - "streamid:journals/tcad:"
-    - "streamid:journals/tc:"
-    - "streamid:conf/icse:"
-    - "streamid:journals/focs:"
-    - "streamid:conf/stoc:"
-    - "venue:MICCAI:"
-    - "venue:Medical_Image_Anal.:"
-    - "streamid:journals/tmi:"
-    - "streamid:conf/ipmi:"
-    - "streamid:journals/titb:"
+      - image
+      - video
+      - graph
+      - point
+      - camera
+      - 3D
+    "image stitch|video stitch|panorama stitch":
+      - image
+      - video
+      - graph
+      - point
+      - camera
+      - 3D
   mails:
     - "im.young@foxmail.com"

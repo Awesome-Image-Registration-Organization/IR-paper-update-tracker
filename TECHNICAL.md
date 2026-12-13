@@ -1,221 +1,126 @@
 # Technical Details
 
-> Deployment, configuration, and workflow documentation for maintainers and developers.
+## Installation and Local Runs
 
-## Table of Contents
-
-- [Quick Start](#quick-start)
-- [Configuration](#configuration)
-- [Workflow](#workflow)
-- [Project Structure](#project-structure)
-- [Common Tasks](#common-tasks)
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Python 3.10+
-- pip
-
-### Installation
+Python 3.10+ is required.
 
 ```bash
-git clone https://github.com/Awesome-Image-Registration-Organization/IR-paper-update-tracker.git
-cd IR-paper-update-tracker
 pip install -r requirements.txt
-```
-
-### Local Run
-
-```bash
 cd src
+python main.py run --env=dev --dry_run
 python main.py run --env=dev
 ```
 
-In `dev` mode the script will:
-- Load the cache from `cached/dblp.yaml`
-- Query DBLP for all configured topics
-- Print logs to stdout
-- **Not** write to `GITHUB_ENV`
+`--dry_run` downloads or reads the real PaperVault dataset, applies title/abstract rules, secondary filters and deduplication, and previews the Issue. It does not write the cache, call Qwen translation, or write `GITHUB_ENV`.
 
-The logs report the generated Issue message length. To preview the full body without a DBLP run, call `build_issue_message` with sample topic items and the real template.
+Additional flags:
 
----
+- `--all_years`: Disable the default year window and skip batch translation. PaperVault abstracts are stored and tag detection still runs.
+- `--primary_only`: Accepted for command compatibility; all local rules are evaluated in one pass, so it does not change results.
+
+## PaperVault Source
+
+The source artifact is `cache/cache.jsonl.gz` in the public Hugging Face dataset `youngfish42/PaperVault`. The tracker synchronizes it into git-ignored `cached/papervault/` with `huggingface_hub`. No `HF_TOKEN` is required for public reads.
+
+Each JSON line contains `conf`, `paper_name`, `paper_authors`, `paper_url`, `paper_abstract` and `paper_code`. The reader streams the gzip file. `conf` (for example `MICCAI2025`) supplies series and year; empty and `#` values become empty strings. DOI URLs populate `doi`, and `paper_code` is preferred for `related_code`.
+
+Source controls:
+
+- `PAPERVAULT_CACHE_PATH=/path/to/cache.jsonl.gz`: Read a specific local file without downloading.
+- `PAPERVAULT_OFFLINE=1`: Reuse `cached/papervault/cache/cache.jsonl.gz` without refreshing.
+- `HF_TOKEN`: Optional Hugging Face credential.
+- `papervault.local_path` / `papervault.offline`: Configuration equivalents; the environment variables take precedence.
+
+If refresh fails and a downloaded tracker copy exists, the run logs a warning and uses it. A missing local copy is a hard error.
 
 ## Configuration
 
-All behavior is controlled by `config.yaml` in the project root.
-
 ```yaml
-dblp:
-  url: https://dblp.org/search/publ/api?q={}&format=json&h=1000
-  keywords:
-    - "registra"
-    # ... add more keywords here
-  queries:
-    - "venue:IJCAI:"
-    - "venue:NeurIPS:"
-    # ... add more queries here
-  mails:
-    - "im.young@foxmail.com"
+papervault:
+  dataset: youngfish42/PaperVault
+  filename: cache/cache.jsonl.gz
+  venues: [IJCAI, CVPR, MICCAI]
+  title_keywords:
+    - registra
+    - image match|feature match|keypoint match|graph match|stereo match
+    - stitch|panorama|mosaic
+  abstract_keywords:
+    - image registration
+    - deformable registration
+    - image stitch|video stitch|panorama stitch
+  secondary_keywords:
+    stitch|panorama|mosaic: [image, video, graph, point, camera, 3D]
+    image stitch|video stitch|panorama stitch: [image, video, graph, point, camera, 3D]
+  mails: ["im.young@foxmail.com"]
 ```
 
-### Fields
+Use PaperVault series codes without years. Coverage is limited to the series and editions actually present in the dataset. PaperVault currently lacks MIA, TMI, IPMI and JBHI, so these are not configured for new monitoring; MICCAI is configured. Historical cached records for the removed series remain valid.
 
-| Field | Description |
-|-------|-------------|
-| `dblp.url` | DBLP search API endpoint. `{}` is replaced by the fully-encoded topic query. `h=1000` requests up to 1000 hits. |
-| `dblp.keywords` | List of research-domain keyword groups (e.g. `registra`, `image match|feature match`). The runner iterates over all `keywords × queries` combinations, automatically URL-encoding each keyword and prepending it before calling the API. Backward-compatible with legacy single `keyword` string. |
-| `dblp.queries` | List of plain-text DBLP venue restrictions. The runner automatically URL-encodes each query and prepends the encoded keyword before calling the API. |
-| `dblp.secondary_keywords` | *(Optional)* Per-keyword secondary verification. For broad keyword groups, define a list of secondary keywords. Papers whose `title` + `abstract` do not contain at least one secondary keyword are discarded. |
-| `dblp.mails` | The first email address (`mails[0]`) is used as the `contact_email` for the Crossref API User-Agent (`mailto:...`). Additional addresses are reserved for future mail-notification features. |
+### Matching and secondary filtering
 
-### Adding a New Venue
+Text is Unicode-normalized, case-folded and tokenized after punctuation/hyphen normalization.
 
-1. Find the DBLP venue code (e.g., `venue:ICML` or `streamid:journals/pami`).
-2. Append the plain query string to `dblp.queries`. For example:
-   - `venue:ICML:`
-   - `streamid:journals/pami:`
-3. Update `scripts/convert_cache_to_md.py` if you want the new venue to appear under a specific category in `IR-Papers.md`.
-4. Update `README.md` (both English and Chinese sections) to list the new venue.
+Title groups use `|` for OR and spaces for AND. Every token in an alternative must prefix-match a title token, but order and adjacency are not required.
 
----
+Abstract groups use ordered contiguous phrases with token boundaries. The final token permits prefix expansion, so `image match` matches `image matching`; scattered occurrences such as `image` in one sentence and `matching` in another do not match.
 
-## Workflow
+Title and abstract matches are ORed. For IR, every matched keyword group is evaluated independently:
 
-This repository uses [GitHub Actions](.github/workflows/watch.yml) to run the tracker automatically.
+1. If that exact group has `secondary_keywords`, the combined title and abstract must match at least one secondary expression.
+2. If the group fails, another matched group without that restriction can still accept the paper.
+3. Accepted groups are recorded in `matched_fields` and `matched_keywords`, then the paper is globally deduplicated.
 
-### Triggers
+Secondary matching retains the existing rules: word-prefix boundaries for `image`, `video`, `graph` and `camera`, guarded `3D`/`3-D`, and substring matching for terms such as `point`.
 
-| Trigger | Description |
-|---------|-------------|
-| **Schedule** | Every day at 00:00 UTC+8 (`cron: 0 0 * * *`) |
-| **Push** | On every push to the `main` branch |
-| **Manual** | Via `workflow_dispatch` in the Actions tab |
+## Cache, Translation and Tags
 
-> There is also a separate `.github/workflows/fetch-all-years.yml` workflow that can be triggered manually to collect papers from **all years** without the default 3-year window. See [Fetch Papers from All Years](#fetch-papers-from-all-years) below.
+`cached/dblp.yaml` remains the cache path for installation and Issue-link compatibility. Old DBLP topics are the reported-paper baseline; new entries use `papervault:<VENUE>` keys.
 
-### Execution Steps
+The runner indexes all cached records by normalized title, normalized publication URL and lowercase DOI. Title normalization is Unicode/case/hyphen/whitespace/trailing-period insensitive with controlled LaTeX superscript/subscript expansion, while preserving semantic punctuation and word boundaries. URL normalization canonicalizes DOIs, unifies OpenReview forum/pdf IDs and treats HTTP/HTTPS equivalents alike. These sets are updated during scanning, preventing duplicates across rules, venues and sources. New records add `source`, `source_conf` and match metadata without requiring old-record migration.
 
-1. **Checkout** – Clones the repository.
-2. **Setup Python** – Installs Python 3.10.
-3. **Install Dependencies** – Runs `pip install -r requirements.txt`.
-4. **Run Tracker** – Executes `src/main.py` with `--env=prod` (plus `--primary_only` for automatic runs). It assembles API queries from `keywords` + `queries`, fetches results, filters by year and secondary keywords, performs three-stage deduplication, and identifies new papers.
-5. **Enrich Metadata** (inside `main.py`) – For every batch of new papers:
-   - **Fetch Abstracts** – Queries Crossref → Semantic Scholar → OpenAlex → arXiv until a non-empty abstract is found.
-   - **Extract Related Code** – Scans abstracts for GitHub repository URLs and stores the first match in `related_code`.
-   - **Detect Tags** – Assigns keyword tags (`medi.`, `nat.`, `rs.`, `pc.`, `data.`, `dep.`, `oth.`) based on title and abstract content.
-   - **Translate to Chinese** – Calls Qwen-MT-plus to translate abstracts into `abstract_cn` (skipped if `DASHSCOPE_API_KEY` is missing).
-6. **Save Cache** – Writes updated papers to `cached/dblp.yaml`.
-7. **Update IR-Papers.md** – Runs `scripts/convert_cache_to_md.py` to regenerate the categorized Markdown paper list from the updated cache.
-8. **Push Done Work** – Commits `cached/dblp.yaml` and `IR-Papers.md` back to the `main` branch.
-9. **Create Issue** – If new papers were found, opens a GitHub Issue using `.github/issue-template.md`. Multiline values are passed directly without percent-encoding.
+Cached records are located independently of keyword and secondary-keyword matches. Stable URL/DOI matches take precedence and may cross publication-year boundaries. Title-only fallback requires a compatible year and exactly one candidate; ambiguous matches are skipped with a warning. Empty `abstract`, `related_code` and `doi` fields are filled without overwriting existing values. Metadata-only updates save the cache without creating an Issue.
 
-### Issue Format
+The default year window is `[current_year - 3, current_year + 1]`. After selection:
 
-The issue title follows this pattern:
+1. Existing direct code links are retained; missing links are extracted from abstracts.
+2. Conservative tag rules inspect title, abstract and venue for new papers, and tags are re-detected when a cached abstract is newly filled.
+3. New and cached records with non-empty abstracts and missing `abstract_cn` enter the Qwen-MT-plus queue. Missing keys and failures leave entries eligible for later runs.
 
+## Output and Issues
+
+`scripts/convert_cache_to_md.py` regenerates `IR-Papers.md` from legacy and PaperVault cache entries. Venue aliases preserve display names such as NeurIPS, Machine Learning, S&P and USENIX Security. Tags and PUB/CODE links use the existing archive format.
+
+Automatic Issues contain a per-venue linked count table, not individual titles. The rendered template is checked against GitHub's 65,536-character body limit with a safety margin and has a compact fallback. `MSG`, `ISSUE_NOTICE`, `CACHE_URL`, `IR_PAPERS_URL` and `ISSUE_TITLE_TOPICS` use the existing workflow environment contract.
+
+## Workflows
+
+- `.github/workflows/watch.yml`: Scheduled/push/manual PaperVault run, tag/code/translation processing, archive regeneration, cache commit and optional Issue creation.
+- `.github/workflows/fetch-all-years.yml`: Manual all-years collection with optional Issue creation.
+- `.github/workflows/backfill-abstracts.yml`: Manual PaperVault abstract/code backfill, tag detection and Chinese translation.
+- `.github/workflows/backfill-dois.yml`: Optional DOI maintenance for cached records.
+
+The daily workflow does not call external abstract APIs.
+
+## Maintenance Commands
+
+```bash
+python scripts/fetch_abstracts.py                 # Current-year abstract backfill + translation
+python scripts/fetch_abstracts.py --year all      # All years
+python scripts/fetch_abstracts.py --clean-only    # Normalize existing abstract whitespace
+python scripts/fetch_related_code.py              # Existing abstract code-link scan
+python scripts/fetch_tags.py                      # Backfill missing tags
+python scripts/fetch_tags.py --force              # Re-detect tags
+python scripts/fetch_dois.py --year all           # Optional DOI backfill
+python scripts/convert_cache_to_md.py             # Regenerate archive
 ```
-Paper Update [Venue1, Venue2, ...] @ YYYY-MM-DD
-```
 
-The issue body contains:
-- Overall paper/search-topic counts and a summary table with each topic's new-paper count.
-- A venue link for each topic pointing to the corresponding `IR-Papers.md` section. Individual paper titles, publication links, code links, and tags are not listed in the Issue. Repeated venue headings intentionally use the same anchor, which opens the first occurrence in the document.
-- Links to the lossless `cached/dblp.yaml` data and the categorized `IR-Papers.md` view. The categorized view may skip papers with unmapped venues, so the cache is the complete-data fallback.
-
-GitHub limits an Issue body to 65,536 characters. The generator measures the rendered template with a safety margin and falls back to overall counts without the table if necessary. The cache always retains all papers.
-
----
+Abstract backfill uses the same stable-ID precedence and unique, year-compatible title fallback as the main runner. Abstract, code-link and DOI fields are filled independently without overwriting values, followed by code extraction, tag detection/refresh and translation. The source file is resolved only for metadata targets; translation-only runs do not download PaperVault. The cache is written only when enrichment or postprocessing changes a field.
 
 ## Project Structure
 
-```
-.
-├── .github/
-│   ├── workflows/
-│   │   ├── watch.yml              # Daily tracker workflow
-│   │   └── fetch-all-years.yml    # Manual workflow to collect all years
-│   └── issue-template.md          # Issue template (Nunjucks)
-├── cached/
-│   └── dblp.yaml                  # Persistent cache of reported papers
-├── scripts/
-│   ├── convert_cache_to_md.py     # Cache → IR-Papers.md
-│   ├── fetch_abstracts.py         # Backfill missing abstracts
-│   ├── fetch_dois.py              # Backfill missing DOIs
-│   ├── fetch_related_code.py      # Extract GitHub links from abstracts
-│   ├── fetch_tags.py              # Detect keyword tags
-│   ├── dedup_cache_by_title.py    # Local title dedup utility
-│   └── dedup_cache_global.py      # Global cross-topic dedup utility
-├── src/
-│   ├── main.py                    # Entry point and orchestration
-│   └── utils.py                   # API calls, parsing, formatting, dedup logic
-├── config.yaml                    # Venue list, keywords, and settings
-├── requirements.txt               # Python dependencies
-├── README.md                      # User-facing documentation
-├── TECHNICAL.md                   # This file
-└── AGENTS.md                      # Maintenance guide for agents
-```
-
-### Key Modules
-
-- **`src/main.py`** – Loads cache, iterates over topics, queries DBLP, filters by year and secondary keywords, performs three-stage deduplication (`ee` → `title` → global cross-topic), compares against cache, enriches new papers (abstracts, related code, tags, Chinese translation), and writes new papers to `GITHUB_ENV`.
-- **`src/utils.py`** – Contains `get_dblp_items` (JSON parsing), `deduplicate_items_by_ee` / `deduplicate_items_by_title` / global dedup logic, `filter_items_by_year` (year window filter), `build_issue_message` (summary tables with `IR-Papers.md` section links), `TAG_RULES` (automatic tag detection), and helpers for topic short-name extraction.
-- **`cached/dblp.yaml`** – YAML mapping of topic → list of paper dicts with fields: `author`, `title`, `venue`, `year`, `type`, `access`, `key`, `doi`, `ee`, `url`, `abstract`, `abstract_cn`, `related_code`, `tags`. Serves as the source of truth for what has already been reported.
-
----
-
-## Common Tasks
-
-### Reset the Cache
-
-If the cache becomes corrupted or you want to re-report all papers:
-
-```bash
-rm cached/dblp.yaml
-```
-
-The next run will treat every paper as new and recreate the cache.
-
-### Change the Issue Schedule
-
-Edit `.github/workflows/watch.yml`:
-
-```yaml
-schedule:
-  - cron: '0 0 * * *'  # Change this cron expression
-```
-
-### Change the Message Format
-
-Edit `src/utils.py` → `_get_issue_summary` and `build_issue_message`. Keep paper titles out of the Issue and preserve each topic's link to its `IR-Papers.md` venue section.
-
-### Change the Year Window
-
-Edit `src/utils.py` → `filter_items_by_year`:
-
-```python
-min_year = current_year - 3
-max_year = current_year + 1
-```
-
-Adjust the offsets as needed.
-
-### Fetch Papers from All Years
-
-A dedicated workflow `.github/workflows/fetch-all-years.yml` can be triggered manually via `workflow_dispatch`. It runs `python main.py run --env=prod --all_years`, which **skips the year filter** and collects every paper returned by DBLP for the configured venues. By default it does **not** create a GitHub issue; you can opt-in via the `create_issue` input when triggering the workflow.
-
-### Backfill Existing Papers
-
-Several standalone scripts are provided to enrich papers already in the cache:
-
-| Script | Purpose | Example |
-|--------|---------|---------|
-| `scripts/fetch_abstracts.py` | Backfill missing abstracts | `python scripts/fetch_abstracts.py --year all` |
-| `scripts/fetch_dois.py` | Backfill missing DOIs | `python scripts/fetch_dois.py --year all` |
-| `scripts/fetch_related_code.py` | Extract GitHub links from abstracts | `python scripts/fetch_related_code.py` |
-| `scripts/fetch_tags.py` | Detect keyword tags | `python scripts/fetch_tags.py --force` |
-
-Each script backs up `cached/dblp.yaml` to `cached/dblp.yaml.bak` before overwriting.
+- `src/papervault.py`: Source resolution, streaming parser, matching, field conversion, identity and backfill helpers.
+- `src/main.py`: One-pass orchestration, secondary filtering, deduplication, code/tag/translation processing and Issue output.
+- `src/utils.py`: Issue formatting, secondary/tag rules, translation and optional DOI helpers.
+- `cached/dblp.yaml`: Persistent cache with legacy and PaperVault topic keys.
+- `cached/papervault/`: Git-ignored source artifact.
+- `scripts/`: Archive generation and maintenance commands.
