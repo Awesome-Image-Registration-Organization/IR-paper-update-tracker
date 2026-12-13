@@ -126,7 +126,7 @@ Default year window: `[current_year - 3, current_year + 1]`.
 
 Old DBLP cache keys are the reported baseline. New keys use `papervault:<VENUE>`. Index all old and new papers by:
 
-- normalized title (Unicode/case/whitespace/trailing-period insensitive with controlled LaTeX superscript/subscript expansion, while preserving semantic punctuation and word boundaries),
+- normalized title (Unicode/case/hyphen/whitespace/trailing-period insensitive with controlled LaTeX superscript/subscript expansion, while preserving semantic punctuation and word boundaries),
 - normalized stable URL (DOI canonicalization, OpenReview forum/pdf ID unification and HTTP/HTTPS equivalence),
 - lowercase DOI.
 
