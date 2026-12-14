@@ -49,7 +49,7 @@ Source controls:
 
 - `PAPERVAULT_CACHE_PATH`: explicit local JSONL.gz, no download.
 - `PAPERVAULT_OFFLINE=1`: reuse the tracker download without refresh.
-- `HF_TOKEN`: optional for this public dataset.
+- `HF_TOKEN`: Optional Hugging Face credential passed directly to `hf_hub_download`. Public reads work without it; authenticated reads can use higher Hub limits when available. `watch.yml`, `fetch-all-years.yml` and `backfill-abstracts.yml` inject `secrets.HF_TOKEN`.
 - `papervault.local_path` / `papervault.offline`: config equivalents.
 
 Refresh failures may use an existing local copy with a warning; missing local data is fatal.
