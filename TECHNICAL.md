@@ -94,10 +94,16 @@ Automatic Issues contain a per-venue linked count table, not individual titles. 
 
 ## Workflows
 
-- `.github/workflows/watch.yml`: Scheduled/push/manual PaperVault run, tag/code/translation processing, archive regeneration, cache commit and optional Issue creation.
-- `.github/workflows/fetch-all-years.yml`: Manual all-years collection with optional Issue creation.
-- `.github/workflows/backfill-abstracts.yml`: Manual PaperVault abstract/code backfill, tag detection and Chinese translation.
-- `.github/workflows/backfill-dois.yml`: Optional DOI maintenance for cached records.
+`watch.yml` is one workflow whose identity is its file path; its top-level `name` is a display label. Replacing that file preserved the existing run history and triggers. A second scheduled watcher is not used because parallel watchers would duplicate scans, cache writes and Issues.
+
+All paper-data workflows share `${{ github.repository }}-paper-data-write` with `cancel-in-progress: false`, serializing watch, all-years, abstract and DOI cache mutations. They use repository-local Git configuration and `git pull --rebase` followed by a normal push, never a force push.
+
+- `.github/workflows/watch.yml`: Scheduled/push/manual PaperVault run, tag/code/translation processing, archive regeneration, cache commit and Issue creation. Permissions are `contents: write` and `issues: write`. Missing translation credentials emit a warning and only skip translation.
+- `.github/workflows/fetch-all-years.yml`: Manual all-years collection with optional Issue creation and the same permissions.
+- `.github/workflows/backfill-abstracts.yml`: Manual PaperVault backfill, code/tag processing and translation with `contents: write` and a 300-minute timeout.
+- `.github/workflows/backfill-dois.yml`: Optional DOI maintenance with `contents: write`.
+
+Watch and all-years jobs create or update the Issue before committing and pushing data. `update_existing: true` and `search_existing: open` make retries idempotent. Issue failure prevents the cache push so the next run retries notification; push failure can be rerun without creating a duplicate open Issue. Archive links resolve to updated content after the push completes.
 
 The daily workflow does not call external abstract APIs.
 

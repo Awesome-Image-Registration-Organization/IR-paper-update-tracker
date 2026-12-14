@@ -153,12 +153,18 @@ When tag rules change, run `scripts/fetch_tags.py --force` deliberately and revi
 
 `convert_cache_to_md.py` renders historical and PaperVault entries with PUB/CODE links and tags. Preserve mappings for stopped venues so historical entries remain visible.
 
-## Workflows and Backfills
+## Workflows
 
-- `watch.yml`: PaperVault collection, archive generation, commit and Issue; no external abstract-fetch step.
-- `fetch-all-years.yml`: manual all-years run with optional Issue.
-- `backfill-abstracts.yml`: PaperVault backfill, code/tag processing and translation.
-- `backfill-dois.yml`: optional DOI maintenance.
+`watch.yml` is one workflow whose identity is its file path; the top-level `name` is a display label. The PaperVault migration replaced that file in place, preserving its run history and triggers. No second scheduled watcher is used because parallel files would duplicate scans, cache writes and Issues.
+
+All paper-data workflows share `${{ github.repository }}-paper-data-write` with `cancel-in-progress: false`, serializing scheduled, push, all-years, abstract and DOI writes. They use repository-local Git configuration and `git pull --rebase` plus a normal push; force pushes are not used.
+
+- `watch.yml`: Scheduled/push/manual PaperVault collection, tag/code/translation processing, archive regeneration, cache commit and Issue creation. It has `contents: write` and `issues: write`. A missing `DASHSCOPE_API_KEY` produces a warning and only skips translation.
+- `fetch-all-years.yml`: Manual all-years collection with optional Issue creation and the same write permissions.
+- `backfill-abstracts.yml`: Manual PaperVault backfill, code/tag processing and translation with `contents: write` and a 300-minute timeout.
+- `backfill-dois.yml`: Optional DOI maintenance with `contents: write`.
+
+Watch and all-years jobs create or update the Issue before pushing data, using `update_existing: true` and `search_existing: open`. Issue failure stops the push so notification is retried. Push failure can be rerun without duplicating an open Issue; archive links point to new content after the push completes.
 
 Abstract backfill uses the same stable-ID precedence and unique, year-compatible title fallback as the main runner. Abstract, code-link and DOI fields are filled independently without overwriting existing values, followed by code extraction, tag detection/refresh and translation. It resolves PaperVault only for metadata targets and writes only when fields change.
 
